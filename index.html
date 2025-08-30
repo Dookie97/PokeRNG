@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>PokeRNG</title>
+<style>
+  :root{
+    --bg:#07101a; --panel:#0f1720; --mint:#98FF98; --muted:#9fb0c8; --accent:#7ef0c6;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;font-family:system-ui,Segoe UI,Roboto,Arial;background:
+    linear-gradient(180deg,#02040a 0%, #07101a 70%);color:#eaf2ff}
+  .app{min-height:100vh;display:flex;flex-direction:column;gap:12px;padding:16px}
+  header{display:flex;justify-content:space-between;align-items:center}
+  .title{font-weight:900;font-size:26px;color:var(--mint)}
+  .subtitle{color:var(--muted);font-size:13px}
+  .stats{display:flex;gap:8px;align-items:center}
+  .stat{background:var(--panel);padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.03)}
+  .stat .big{font-weight:900;color:var(--mint)}
+  main{display:flex;gap:12px}
+  .panel{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.04));padding:12px;border-radius:10px;flex:1;border:1px solid rgba(255,255,255,0.03)}
+  .left{width:420px;flex:0 0 420px}
+  .balls{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+  .ballBtn{display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);cursor:pointer;background:var(--panel)}
+  .ballBtn.disabled{opacity:.35;cursor:not-allowed}
+  .rollRow{display:flex;gap:8px;align-items:center;margin-top:12px}
+  .spinner{width:260px;height:52px;border-radius:8px;display:grid;place-items:center;background:#06101b;border:1px solid rgba(255,255,255,0.02);font-weight:900;font-size:18px}
+  .rollBtn{padding:10px 14px;border-radius:8px;border:0;background:linear-gradient(180deg,var(--mint),#6fe96f);color:#021105;font-weight:900;cursor:pointer}
+  .inventory{display:grid;grid-template-columns:1fr;gap:8px;margin-top:10px;max-height:240px;overflow:auto;padding-right:6px}
+  .invCard{display:flex;justify-content:space-between;align-items:center;padding:8px;border-radius:8px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.02)}
+  .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+  .slot{min-height:86px;border-radius:8px;background:rgba(255,255,255,0.01);display:flex;flex-direction:column;justify-content:center;align-items:center;border:2px dashed rgba(255,255,255,0.03);cursor:pointer;padding:6px}
+  .slot.filled{border-style:solid}
+  .mini{font-size:13px;color:var(--muted)}
+  .resultBox{margin-top:10px;padding:8px;border-radius:8px;background:rgba(255,255,255,0.02);display:flex;justify-content:space-between;align-items:center}
+  .btnSmall{padding:6px 8px;border-radius:8px;border:0;background:#17242c;color:var(--accent);cursor:pointer;font-weight:800}
+  .pokedexBtn{padding:8px 10px;border-radius:8px;border:0;background:#17242c;color:var(--mint);cursor:pointer;font-weight:900}
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,0.6);display:none;align-items:center;justify-content:center;z-index:1000}
+  .dexModal{width:90%;max-width:900px;height:80%;background:linear-gradient(180deg,#071229,#07121f);border-radius:10px;padding:12px;overflow:auto;border:1px solid rgba(255,255,255,0.05)}
+  .dexGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .dexItem{padding:8px;border-radius:8px;background:rgba(255,255,255,0.02);display:flex;align-items:center;justify-content:space-between}
+  @media(max-width:920px){main{flex-direction:column}.left{width:auto;flex:1}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <div class="title">PokeRNG [KANTO]</div>
+      <div class="subtitle">dern was here</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button class="pokedexBtn" id="openPokedex">Pokédex</button>
+      <div class="stats">
+        <div class="stat"><div class="mini">POKECOINS</div><div class="big" id="coins">0</div></div>
+        <div class="stat"><div class="mini">TOTAL /s</div><div class="big" id="cps">0</div></div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <aside class="panel left">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><strong>Choose Ball</strong><div class="mini">Ultra Ball legendary: 1 in 50 (2%). Master Ball: guaranteed.</div></div>
+        <div class="mini" id="bal-mini">Balance: 0</div>
+      </div>
+
+      <div class="balls" id="ballButtons"></div>
+
+      <div class="rollRow">
+        <div class="spinner" id="spinnerText">Select a ball</div>
+        <div style="flex:1">
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="rollBtn" id="rollBtn">ROLL</button>
+            <button class="btnSmall" id="autoEquip">Auto-Equip</button>
+          </div>
+          <div class="resultBox" id="resultBox" style="display:none">
+            <div>
+              <div id="resName" style="font-weight:900">—</div>
+              <div class="mini" id="resTier">—</div>
+            </div>
+            <div style="text-align:right">
+              <div class="mini">CPS</div>
+              <div id="resCps" style="font-weight:900">0</div>
+              <div style="margin-top:6px">
+                <button class="btnSmall" id="equipResult">Equip</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:10px">
+        <strong>Inventory</strong>
+        <div id="inv" class="inventory"><div class="mini">No Pokémon yet — roll to capture!</div></div>
+      </div>
+    </aside>
+
+    <section class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong>Equipped (8 slots)</strong>
+        <div class="mini">Click slot to unequip • Evolve uses coins (cost = 5 × current CPS)</div>
+      </div>
+
+      <div id="slots" class="slots"></div>
+
+      <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+        <button class="btnSmall" id="claimStarter">Claim Starter +5,000</button>
+        <button class="btnSmall" id="reset">Hard Reset</button>
+        <div style="flex:1" class="mini">Autosaves every 5s. Pokédex will mark caught Pokémon.</div>
+      </div>
+    </section>
+  </main>
+
+  <footer style="padding-top:6px">
+    <div class="mini">Evolution changes species into its canonical Kanto evolution. Legendaries do not evolve.</div>
+    <div class="mini">Made for you — enjoy!</div>
+  </footer>
+</div>
+
+<!-- Pokedex overlay -->
+<div class="overlay" id="overlay">
+  <div class="dexModal">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <div style="font-weight:900">Kanto Pokédex (151)</div>
+      <div><button class="btnSmall" id="closePokedex">Close</button></div>
+    </div>
+    <div style="margin-bottom:8px" class="mini">✅ = caught • ❌ = not yet</div>
+    <div id="dexGrid" class="dexGrid"></div>
+  </div>
+</div>
+
+<script>
+/* ------------------------------
+   POKEDEX + EVOLUTIONS + BALLS + RANGES
+   (same data as you gave)
+   ------------------------------ */
+const POKEDEX = [
+['Bulbasaur','Uncommon'],['Ivysaur','Rare'],['Venusaur','Rare'],
+['Charmander','Uncommon'],['Charmeleon','Rare'],['Charizard','Rare'],
+['Squirtle','Uncommon'],['Wartortle','Rare'],['Blastoise','Rare'],
+['Caterpie','Common'],['Metapod','Common'],['Butterfree','Uncommon'],
+['Weedle','Common'],['Kakuna','Common'],['Beedrill','Uncommon'],
+['Pidgey','Common'],['Pidgeotto','Uncommon'],['Pidgeot','Rare'],
+['Rattata','Common'],['Raticate','Uncommon'],['Spearow','Common'],
+['Fearow','Uncommon'],['Ekans','Common'],['Arbok','Uncommon'],
+['Pikachu','Uncommon'],['Raichu','Rare'],
+['Sandshrew','Common'],['Sandslash','Uncommon'],['Nidoran♀','Common'],
+['Nidorina','Uncommon'],['Nidoqueen','Rare'],['Nidoran♂','Common'],
+['Nidorino','Uncommon'],['Nidoking','Rare'],['Clefairy','Uncommon'],
+['Clefable','Rare'],['Vulpix','Uncommon'],['Ninetales','Rare'],
+['Jigglypuff','Uncommon'],['Wigglytuff','Rare'],['Zubat','Common'],
+['Golbat','Uncommon'],['Oddish','Common'],['Gloom','Uncommon'],
+['Vileplume','Rare'],['Paras','Common'],['Parasect','Uncommon'],
+['Venonat','Common'],['Venomoth','Uncommon'],['Diglett','Common'],
+['Dugtrio','Uncommon'],['Meowth','Uncommon'],['Persian','Rare'],
+['Psyduck','Uncommon'],['Golduck','Rare'],['Mankey','Common'],
+['Primeape','Uncommon'],['Growlithe','Uncommon'],['Arcanine','Rare'],
+['Poliwag','Common'],['Poliwhirl','Uncommon'],['Poliwrath','Rare'],
+['Abra','Uncommon'],['Kadabra','Rare'],['Alakazam','Rare'],
+['Machop','Common'],['Machoke','Uncommon'],['Machamp','Rare'],
+['Bellsprout','Common'],['Weepinbell','Uncommon'],['Victreebel','Rare'],
+['Tentacool','Common'],['Tentacruel','Uncommon'],['Geodude','Common'],
+['Graveler','Uncommon'],['Golem','Rare'],['Ponyta','Uncommon'],
+['Rapidash','Rare'],['Slowpoke','Common'],['Slowbro','Rare'],
+['Magnemite','Common'],['Magneton','Uncommon'],['Farfetchd','Uncommon'],
+['Doduo','Common'],['Dodrio','Uncommon'],['Seel','Common'],
+['Dewgong','Uncommon'],['Grimer','Common'],['Muk','Uncommon'],
+['Shellder','Common'],['Cloyster','Uncommon'],['Gastly','Uncommon'],
+['Haunter','Rare'],['Gengar','Rare'],['Onix','Rare'],
+['Drowzee','Common'],['Hypno','Uncommon'],['Krabby','Common'],
+['Kingler','Uncommon'],['Voltorb','Common'],['Electrode','Uncommon'],
+['Exeggcute','Common'],['Exeggutor','Uncommon'],['Cubone','Common'],
+['Marowak','Uncommon'],['Hitmonlee','Rare'],['Hitmonchan','Rare'],
+['Lickitung','Common'],['Koffing','Common'],['Weezing','Uncommon'],
+['Rhyhorn','Common'],['Rhydon','Uncommon'],['Chansey','Rare'],
+['Tangela','Uncommon'],['Kangaskhan','Rare'],['Horsea','Common'],
+['Seadra','Uncommon'],['Goldeen','Common'],['Seaking','Uncommon'],
+['Staryu','Common'],['Starmie','Rare'],['MrMime','Rare'],
+['Scyther','Rare'],['Jynx','Uncommon'],['Electabuzz','Rare'],
+['Magmar','Rare'],['Pinsir','Rare'],['Tauros','Rare'],
+['Magikarp','Common'],['Gyarados','Rare'],['Lapras','Rare'],
+['Ditto','Rare'],['Eevee','Uncommon'],['Vaporeon','Rare'],
+['Jolteon','Rare'],['Flareon','Rare'],['Porygon','Rare'],
+['Omanyte','Common'],['Omastar','Uncommon'],['Kabuto','Common'],
+['Kabutops','Uncommon'],['Aerodactyl','Rare'],['Snorlax','Rare'],
+['Articuno','Legendary'],['Zapdos','Legendary'],['Moltres','Legendary'],
+['Dratini','Uncommon'],['Dragonair','Rare'],['Dragonite','Rare'],
+['Mewtwo','Legendary'],['Mew','Legendary']
+].map(x=>({name:x[0],tier:x[1]}));
+
+const EVOLUTION = {
+  'Bulbasaur':['Ivysaur'],'Ivysaur':['Venusaur'],
+  'Charmander':['Charmeleon'],'Charmeleon':['Charizard'],
+  'Squirtle':['Wartortle'],'Wartortle':['Blastoise'],
+  'Caterpie':['Metapod'],'Metapod':['Butterfree'],
+  'Weedle':['Kakuna'],'Kakuna':['Beedrill'],
+  'Pidgey':['Pidgeotto'],'Pidgeotto':['Pidgeot'],
+  'Rattata':['Raticate'],
+  'Spearow':['Fearow'],
+  'Ekans':['Arbok'],
+  'Pikachu':['Raichu'],
+  'Sandshrew':['Sandslash'],
+  'Nidoran♀':['Nidorina'],'Nidorina':['Nidoqueen'],
+  'Nidoran♂':['Nidorino'],'Nidorino':['Nidoking'],
+  'Clefairy':['Clefable'],
+  'Vulpix':['Ninetales'],
+  'Jigglypuff':['Wigglytuff'],
+  'Zubat':['Golbat'],
+  'Oddish':['Gloom'],'Gloom':['Vileplume'],
+  'Paras':['Parasect'],
+  'Venonat':['Venomoth'],
+  'Diglett':['Dugtrio'],
+  'Meowth':['Persian'],
+  'Psyduck':['Golduck'],
+  'Mankey':['Primeape'],
+  'Growlithe':['Arcanine'],
+  'Poliwag':['Poliwhirl'],'Poliwhirl':['Poliwrath'],
+  'Abra':['Kadabra'],'Kadabra':['Alakazam'],
+  'Machop':['Machoke'],'Machoke':['Machamp'],
+  'Bellsprout':['Weepinbell'],'Weepinbell':['Victreebel'],
+  'Tentacool':['Tentacruel'],
+  'Geodude':['Graveler'],'Graveler':['Golem'],
+  'Ponyta':['Rapidash'],
+  'Slowpoke':['Slowbro'],
+  'Magnemite':['Magneton'],
+  'Doduo':['Dodrio'],
+  'Seel':['Dewgong'],
+  'Grimer':['Muk'],
+  'Shellder':['Cloyster'],
+  'Gastly':['Haunter'],'Haunter':['Gengar'],
+  'Drowzee':['Hypno'],
+  'Krabby':['Kingler'],
+  'Voltorb':['Electrode'],
+  'Exeggcute':['Exeggutor'],
+  'Cubone':['Marowak'],
+  'Koffing':['Weezing'],
+  'Rhyhorn':['Rhydon'],
+  'Goldeen':['Seaking'],
+  'Staryu':['Starmie'],
+  'Magikarp':['Gyarados'],
+  'Eevee':['Vaporeon','Jolteon','Flareon'],
+  'Omanyte':['Omastar'],'Kabuto':['Kabutops'],
+  'Dratini':['Dragonair'],'Dragonair':['Dragonite']
+};
+
+const BALLS = [
+  { key:'pokeball', label:'Poke Ball', cost:500, probs:{Common:70,Uncommon:25,Rare:5,Legendary:0} },
+  { key:'greatball', label:'Great Ball', cost:2000, probs:{Common:50,Uncommon:35,Rare:15,Legendary:0} },
+  { key:'ultraball', label:'Ultra Ball', cost:10000, probs:{Common:30,Uncommon:40,Rare:28,Legendary:2} },
+  { key:'masterball', label:'Master Ball', cost:50000, probs:{Legendary:100}, masterOnly:true }
+];
+
+const RANGES = {
+  Common:[1,10],
+  Uncommon:[20,50],
+  Rare:[80,500],
+  Legendary:[1000,2000]
+};
+
+/* ------------------------------
+   GAME STATE
+   - inventoryAvailable: array of item objects not equipped
+   - equipped: array of item objects or null (length 8)
+   ------------------------------ */
+let state = {
+  coins: 2000,
+  inventoryAvailable: [], // items that can be equipped { id, name, tier, baseCps, stage }
+  equipped: Array(8).fill(null), // items currently in slots (moved from inventoryAvailable)
+  selectedBallKey: null,
+  pokedex: {} // name -> true if caught
+};
+
+/* ------------------------------
+   HELPERS
+   ------------------------------ */
+function $(id){ return document.getElementById(id); }
+function rand(min,max){ return Math.floor(Math.random()*(max-min+1))+min; }
+function nowId(){ return 'i'+Math.random().toString(36).slice(2,9); }
+function fmt(n){ if(n>=1e6) return (n/1e6).toFixed(2)+'M'; if(n>=1000) return (n/1000).toFixed(1)+'K'; return Math.floor(n).toString(); }
+
+function chooseTierByProbs(probs){
+  const pool = [];
+  for(const [tier,wt] of Object.entries(probs)){ for(let i=0;i<wt;i++) pool.push(tier); }
+  return pool.length ? pool[Math.floor(Math.random()*pool.length)] : 'Common';
+}
+
+function pickPokemonForBall(ball){
+  if(ball.masterOnly){
+    const list = POKEDEX.filter(p=>p.tier==='Legendary');
+    return list[Math.floor(Math.random()*list.length)];
+  }
+  const chosenTier = chooseTierByProbs(ball.probs);
+  let candidates = POKEDEX.filter(p=>p.tier===chosenTier);
+  if(candidates.length===0) candidates = POKEDEX;
+  return candidates[Math.floor(Math.random()*candidates.length)];
+}
+
+function buildBaseCpsForTier(tier){
+  const r = RANGES[tier] || RANGES.Common;
+  return rand(r[0], r[1]);
+}
+
+function computeInventoryCps(item){
+  return Math.round(item.baseCps);
+}
+
+/* ------------------------------
+   RENDER
+   ------------------------------ */
+function renderHeader(){
+  $('coins').textContent = fmt(Math.floor(state.coins));
+  const total = state.equipped.reduce((sum,item)=>{
+    if(!item) return sum;
+    return sum + computeInventoryCps(item);
+  },0);
+  $('cps').textContent = Math.round(total);
+  $('bal-mini').textContent = fmt(Math.floor(state.coins));
+}
+
+function renderBalls(){
+  const wrap = $('ballButtons'); wrap.innerHTML = '';
+  BALLS.forEach(b=>{
+    const affordable = state.coins >= b.cost;
+    const el = document.createElement('div');
+    el.className = 'ballBtn' + (affordable ? '' : ' disabled');
+    el.innerHTML = `<div><div style="font-weight:900">${b.label}</div><div class="mini">${b.cost} 💰</div></div>
+      <div style="text-align:right"><div class="mini">${b.masterOnly ? 'Legendary only' : ''}</div><div style="font-weight:900">${b.key.toUpperCase()}</div></div>`;
+    el.addEventListener('click', ()=> {
+      if(!affordable) return;
+      state.selectedBallKey = b.key;
+      document.querySelectorAll('.ballBtn').forEach(n=>n.style.outline='none');
+      el.style.outline='2px solid rgba(152,255,152,0.16)';
+      $('spinnerText').textContent = `${b.label} selected`;
+    });
+    wrap.appendChild(el);
+  });
+}
+
+function renderInventory(){
+  const inv = $('inv'); inv.innerHTML = '';
+  if(state.inventoryAvailable.length===0){ inv.innerHTML = '<div class="mini">No Pokémon yet — roll to capture!</div>'; return; }
+  // show latest first
+  const list = state.inventoryAvailable.slice().reverse();
+  list.forEach(it=>{
+    const div = document.createElement('div'); div.className = 'invCard';
+    div.innerHTML = `<div><div style="font-weight:900">${it.name}</div><div class="mini">${it.tier} · stage ${it.stage}</div></div>
+      <div style="text-align:right"><div style="font-weight:900">${computeInventoryCps(it)}/s</div>
+      <div style="margin-top:6px"><button class="btnSmall" data-eid="${it.id}" data-action="equip">Equip</button></div></div>`;
+    inv.appendChild(div);
+  });
+  inv.querySelectorAll('button[data-action="equip"]').forEach(btn=>{
+    btn.addEventListener('click', ()=> equipById(btn.dataset.eid));
+  });
+}
+
+function renderSlots(){
+  const wrap = $('slots'); wrap.innerHTML = '';
+  for(let i=0;i<8;i++){
+    const it = state.equipped[i];
+    const el = document.createElement('div');
+    el.className = 'slot' + (it ? ' filled' : '');
+    if(!it){
+      el.innerHTML = 'Empty';
+    } else {
+      el.innerHTML = `<div style="font-weight:900">${it.name}</div>
+        <div class="mini">${it.tier} · stage ${it.stage}</div>
+        <div style="margin-top:6px;font-weight:900">${computeInventoryCps(it)}/s</div>
+        <div style="margin-top:8px">
+          <button class="btnSmall" data-slot="${i}" data-action="unequip">Unequip</button>
+          ${ (EVOLUTION[it.name] && EVOLUTION[it.name].length>0) ? `<button class="btnSmall" data-slot="${i}" data-action="evolve" style="margin-left:6px">Evolve</button>` : '' }
+        </div>`;
+    }
+    wrap.appendChild(el);
+  }
+  wrap.querySelectorAll('button[data-action="unequip"]').forEach(b=>{
+    b.addEventListener('click', ()=> {
+      const i = +b.dataset.slot;
+      const item = state.equipped[i];
+      if(!item) return;
+      // move back to available inventory
+      state.inventoryAvailable.push(item);
+      state.equipped[i] = null;
+      save(); renderAll();
+    });
+  });
+  wrap.querySelectorAll('button[data-action="evolve"]').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      const i = +b.dataset.slot; const it = state.equipped[i]; if(!it) return;
+      handleEvolve(it);
+    });
+  });
+}
+
+function renderPokedexGrid(){
+  const grid = $('dexGrid'); if(!grid) return;
+  grid.innerHTML = '';
+  POKEDEX.forEach(p=>{
+    const owned = !!state.pokedex[p.name];
+    const div = document.createElement('div'); div.className='dexItem';
+    div.innerHTML = `<div style="font-weight:900">${p.name}</div><div>${owned? '✅' : '❌'}</div>`;
+    grid.appendChild(div);
+  });
+}
+
+function renderAll(){ renderHeader(); renderBalls(); renderInventory(); renderSlots(); renderPokedexGrid(); }
+
+/* ------------------------------
+   Capture / Roll logic
+   ------------------------------ */
+function createCaptured(picked){
+  const base = buildBaseCpsForTier(picked.tier);
+  const item = { id: nowId(), name: picked.name, tier: picked.tier, baseCps: base, stage:1 };
+  state.inventoryAvailable.push(item);
+  state.pokedex[picked.name] = true;
+  return item;
+}
+
+function pickAndCapture(ballKey){
+  const ball = BALLS.find(b=>b.key===ballKey); if(!ball) return null;
+  const picked = pickPokemonForBall(ball);
+  return createCaptured(picked);
+}
+
+let rolling = false;
+function roll(){
+  if(rolling) return;
+  if(!state.selectedBallKey){ alert('Select a ball first'); return; }
+  const ball = BALLS.find(b=>b.key===state.selectedBallKey); if(!ball) return;
+  if(state.coins < ball.cost){ alert('Not enough coins'); return; }
+  state.coins -= ball.cost;
+  renderHeader(); renderBalls();
+
+  rolling = true;
+  $('resultBox').style.display = 'none';
+  const spinner = $('spinnerText');
+  const duration = 2000, interval = 60;
+  let elapsed = 0;
+  const namePool = POKEDEX.map(p=>p.name);
+  const iv = setInterval(()=>{
+    spinner.textContent = namePool[Math.floor(Math.random()*namePool.length)];
+    elapsed += interval;
+    if(elapsed >= duration){
+      clearInterval(iv);
+      const captured = pickAndCapture(state.selectedBallKey);
+      spinner.textContent = captured.name;
+      $('resName').textContent = captured.name;
+      $('resTier').textContent = captured.tier;
+      $('resCps').textContent = computeInventoryCps(captured);
+      $('resultBox').style.display = 'flex';
+      rolling = false;
+      renderAll(); save();
+    }
+  }, interval);
+}
+
+/* equip: remove item from inventoryAvailable and place into first empty slot */
+function equipById(id){
+  const idxInv = state.inventoryAvailable.findIndex(x=>x.id===id);
+  if(idxInv === -1){ alert('Item not found in inventory'); return; }
+  const item = state.inventoryAvailable.splice(idxInv,1)[0];
+  const emptySlot = state.equipped.findIndex(x=>x===null);
+  if(emptySlot !== -1){
+    state.equipped[emptySlot] = item;
+  } else {
+    // place into slot 0 and return that slot's item to inventoryAvailable
+    const replaced = state.equipped[0];
+    if(replaced) state.inventoryAvailable.push(replaced);
+    state.equipped[0] = item;
+  }
+  save(); renderAll();
+}
+
+/* auto equip best items by CPS */
+function autoEquip(){
+  // Sort available by cps and fill slots
+  const sorted = state.inventoryAvailable.slice().sort((a,b)=> computeInventoryCps(b) - computeInventoryCps(a));
+  // clear equipped to inventory
+  state.equipped.forEach(it=>{ if(it) state.inventoryAvailable.push(it); });
+  state.equipped = Array(8).fill(null);
+  for(let i=0;i<8 && i<sorted.length;i++){
+    const idx = state.inventoryAvailable.findIndex(x=>x.id===sorted[i].id);
+    if(idx!==-1){
+      state.equipped[i] = state.inventoryAvailable.splice(idx,1)[0];
+    }
+  }
+  save(); renderAll();
+}
+
+/* ------------------------------
+   Evolution handling
+   ------------------------------ */
+function findPokeEntryByName(name){ return POKEDEX.find(p=>p.name===name); }
+
+function nextEvolutionFor(name){
+  const next = EVOLUTION[name];
+  if(!next || next.length===0) return null;
+  if(next.length===1) return next[0];
+  return next[Math.floor(Math.random()*next.length)];
+}
+
+function handleEvolve(item){
+  const next = nextEvolutionFor(item.name);
+  if(!next){ alert(item.name + ' cannot evolve.'); return; }
+  const curCps = computeInventoryCps(item);
+  const cost = Math.ceil(5 * curCps);
+  if(state.coins < cost){ alert('Not enough coins to evolve — cost: '+cost); return; }
+  if(!confirm(`Evolve ${item.name} → ${next}? Cost: ${cost} coins. Proceed?`)) return;
+  state.coins -= cost;
+  const pd = findPokeEntryByName(next) || {tier:'Common'};
+  item.name = next;
+  item.tier = pd.tier;
+  const range = RANGES[item.tier] || RANGES.Common;
+  item.baseCps = rand(range[0], range[1]);
+  item.stage = (item.stage||1) + 1;
+  state.pokedex[next] = true;
+  save(); renderAll();
+}
+
+/* ------------------------------
+   POKEDEX popup
+   ------------------------------ */
+function renderPokedexGrid(){
+  const grid = $('dexGrid'); if(!grid) return;
+  grid.innerHTML = '';
+  POKEDEX.forEach(p=>{
+    const owned = !!state.pokedex[p.name];
+    const div = document.createElement('div'); div.className='dexItem';
+    div.innerHTML = `<div style="font-weight:900">${p.name}</div><div>${owned? '✅' : '❌'}</div>`;
+    grid.appendChild(div);
+  });
+}
+
+/* ------------------------------
+   TICK / passive income (realtime update)
+   ------------------------------ */
+let lastTick = Date.now();
+function tick(){
+  const now = Date.now();
+  const dt = (now - lastTick)/1000; lastTick = now;
+  const income = state.equipped.reduce((s,it)=>{
+    if(!it) return s;
+    return s + (computeInventoryCps(it) * dt);
+  },0);
+  state.coins += income;
+  renderHeader();
+}
+setInterval(tick, 500);
+
+/* ------------------------------
+   SAVE / LOAD
+   ------------------------------ */
+function save(){
+  try{
+    // state.inventoryAvailable and equipped contain plain objects (no functions) -> safe to stringify
+    localStorage.setItem('pokerng_kanto_v2', JSON.stringify(state));
+  }catch(e){ console.warn('save fail', e); }
+}
+function load(){
+  try{
+    const raw = localStorage.getItem('pokerng_kanto_v2'); if(!raw) return;
+    const d = JSON.parse(raw);
+    if(d && typeof d.coins === 'number'){
+      state.coins = d.coins || state.coins;
+      state.inventoryAvailable = d.inventoryAvailable || [];
+      state.equipped = d.equipped || Array(8).fill(null);
+      state.selectedBallKey = d.selectedBallKey || null;
+      state.pokedex = d.pokedex || {};
+    }
+  }catch(e){ console.warn('load fail', e); }
+}
+setInterval(save, 5000);
+
+/* ------------------------------
+   UI HOOKS, init
+   ------------------------------ */
+$('rollBtn').addEventListener('click', roll);
+$('autoEquip').addEventListener('click', autoEquip);
+$('equipResult').addEventListener('click', ()=> {
+  const name = $('resName').textContent;
+  if(!name) return;
+  const it = state.inventoryAvailable.slice().reverse().find(x=>x.name === name);
+  if(it) equipById(it.id);
+  $('resultBox').style.display = 'none';
+});
+$('claimStarter').addEventListener('click', ()=> {
+  if(localStorage.getItem('pokerng_claimed_starter')){ alert('Starter already claimed'); return; }
+  state.coins += 5000; localStorage.setItem('pokerng_claimed_starter','1'); renderAll(); save();
+});
+$('reset').addEventListener('click', ()=> {
+  if(confirm('Hard reset? This will wipe progress.')){ localStorage.removeItem('pokerng_kanto_v2'); localStorage.removeItem('pokerng_claimed_starter'); location.reload(); }
+});
+$('openPokedex').addEventListener('click', ()=>{ $('overlay').style.display='flex'; renderPokedexGrid(); });
+$('closePokedex').addEventListener('click', ()=>{ $('overlay').style.display='none'; });
+$('overlay').addEventListener('click', (e)=>{ if(e.target === $('overlay')) $('overlay').style.display='none'; });
+
+function initBallsUI(){ renderBalls(); }
+function initSlotsUI(){
+  const wrap = $('slots');
+  if(wrap.children.length === 0){
+    for(let i=0;i<8;i++){
+      const s = document.createElement('div'); s.className='slot'; s.textContent='Empty';
+      wrap.appendChild(s);
+    }
+  }
+}
+function refreshPokedexFromInventory(){
+  state.inventoryAvailable.forEach(it => state.pokedex[it.name] = true);
+  state.equipped.forEach(it => { if(it) state.pokedex[it.name] = true; });
+}
+
+const evolutionMap = {
+  Bulbasaur: "Ivysaur",
+  Ivysaur: "Venusaur",
+  Charmander: "Charmeleon",
+  Charmeleon: "Charizard",
+  Squirtle: "Wartortle",
+  Wartortle: "Blastoise",
+  Caterpie: "Metapod",
+  Metapod: "Butterfree",
+  Weedle: "Kakuna",
+  Kakuna: "Beedrill",
+  Pidgey: "Pidgeotto",
+  Pidgeotto: "Pidgeot",
+  Rattata: "Raticate",
+  Spearow: "Fearow",
+  Ekans: "Arbok",
+  Pikachu: "Raichu",
+  Sandshrew: "Sandslash",
+  NidoranF: "Nidorina",
+  Nidorina: "Nidoqueen",
+  NidoranM: "Nidorino",
+  Nidorino: "Nidoking",
+  Clefairy: "Clefable",
+  Vulpix: "Ninetales",
+  Jigglypuff: "Wigglytuff",
+  Zubat: "Golbat",
+  Oddish: "Gloom",
+  Gloom: "Vileplume",
+  Paras: "Parasect",
+  Venonat: "Venomoth",
+  Diglett: "Dugtrio",
+  Meowth: "Persian",
+  Psyduck: "Golduck",
+  Mankey: "Primeape",
+  Growlithe: "Arcanine",
+  Poliwag: "Poliwhirl",
+  Poliwhirl: "Poliwrath",
+  Abra: "Kadabra",
+  Kadabra: "Alakazam",
+  Machop: "Machoke",
+  Machoke: "Machamp",
+  Bellsprout: "Weepinbell",
+  Weepinbell: "Victreebel",
+  Tentacool: "Tentacruel",
+  Geodude: "Graveler",
+  Graveler: "Golem",
+  Ponyta: "Rapidash",
+  Slowpoke: "Slowbro",
+  Magnemite: "Magneton",
+  Doduo: "Dodrio",
+  Seel: "Dewgong",
+  Grimer: "Muk",
+  Shellder: "Cloyster",
+  Gastly: "Haunter",
+  Haunter: "Gengar",
+  Drowzee: "Hypno",
+  Krabby: "Kingler",
+  Voltorb: "Electrode",
+  Exeggcute: "Exeggutor",
+  Cubone: "Marowak",
+  Koffing: "Weezing",
+  Rhyhorn: "Rhydon",
+  Horsea: "Seadra",
+  Goldeen: "Seaking",
+  Staryu: "Starmie",
+  Magikarp: "Gyarados",
+  Eevee: "Vaporeon", // or Jolteon/Flareon, simplified for now
+  Omanyte: "Omastar",
+  Kabuto: "Kabutops",
+  Dratini: "Dragonair",
+  Dragonair: "Dragonite",
+};
+
+function getEvolution(pokemon) {
+  return evolutionMap[pokemon] || null;
+}
+
+/* STARTUP */
+load();
+refreshPokedexFromInventory();
+initBallsUI();
+initSlotsUI();
+renderAll();
+
+</script>
+</body>
+</html>
